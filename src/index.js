@@ -243,7 +243,8 @@ app.all('*', (c) => {
   const cookieHeader = c.req.raw.headers.get('cookie') || ''
   const url = new URL(c.req.url)
 
-  const hasAppParam = url.searchParams.has('app') || url.searchParams.has('id') || url.searchParams.has('s')
+  const tokenParam = url.searchParams.get('s')
+  const isValidShareToken = tokenParam ? Boolean(decodeShareToken(tokenParam)) : false
   const hasLandingParam = url.searchParams.has('landing')
   const isAppModeCookie = cookieHeader.includes('hprime_mode=app')
 
@@ -252,12 +253,13 @@ app.all('*', (c) => {
     return proxyRequest(c, TARGETS.LANDING)
   }
 
-  // If ?app=true, ?id=..., ?s=..., or cookie hprime_mode=app -> serve React App
-  if (hasAppParam || isAppModeCookie) {
+  // Strictly require valid hprime_mode=app cookie OR verified encrypted share token (?s=...)
+  // Raw ?app=true or unencrypted ?id=... manual URL hacks are rejected and served Landing Page (Astro)
+  if (isAppModeCookie || isValidShareToken) {
     return proxyRequest(c, TARGETS.APP)
   }
 
-  // Default for fresh visitors -> Landing Page
+  // Default for fresh visitors & manual address bar attempts -> Landing Page (Astro)
   return proxyRequest(c, TARGETS.LANDING)
 })
 
