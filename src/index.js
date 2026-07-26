@@ -10,37 +10,171 @@ app.use('*', prettyJSON())
 
 // Target Origins
 const TARGETS = {
-  APP: 'https://hprime-app.pages.dev',
+  APP: 'https://hprime.pages.dev',
   LANDING: 'https://hprime-landing.pages.dev',
   ADMIN: 'https://hprime-admin.pages.dev',
   API: 'https://api.hprime.xyz',
+  CONTENT_PROXY: 'https://content-proxy.v1b3-content.workers.dev',
 }
 
-// Proxy helper function
+// Helper: Decode Share Token (?s=...)
+function decodeShareToken(token) {
+  if (!token) return null
+  try {
+    let base64 = token.replace(/-/g, '+').replace(/_/g, '/')
+    while (base64.length % 4) {
+      base64 += '='
+    }
+    const binary = atob(base64)
+    const scrambled = decodeURIComponent(escape(binary))
+
+    // Reverse XOR mask with key 42
+    const raw = scrambled.split('').map(c => String.fromCharCode(c.charCodeAt(0) ^ 42)).join('')
+    const parts = raw.split(':')
+    if (parts.length < 3) return null
+    const type = parts[0] === 'm' ? 'movie' : 'tv'
+    const id = parseInt(parts[1], 10)
+    if (isNaN(id)) return null
+    return { id, type }
+  } catch (e) {
+    return null
+  }
+}
+
+// Helper: Fetch Media Metadata for OpenGraph
+async function fetchMediaMetadata(id, type) {
+  try {
+    const res = await fetch(`${TARGETS.CONTENT_PROXY}/${type}/${id}`, {
+      headers: { 'User-Agent': 'HPrime-Router-OG/1.0' },
+      signal: AbortSignal.timeout(3500),
+    })
+    if (!res.ok) return null
+    const json = await res.json()
+    const item = json.data || json
+    if (!item || !item.id) return null
+
+    const title = item.title || item.name || 'Watch on HPRIME'
+    const overview = item.overview || 'Stream high-definition movies & TV series on HPRIME.'
+    const imgPath = item.backdropPath || item.posterPath || ''
+    const imageUrl = imgPath
+      ? (imgPath.startsWith('http') ? imgPath : `https://image.tmdb.org/t/p/w1280${imgPath}`)
+      : 'https://hprime.xyz/opengraph-image.png'
+    const year = item.releaseDate ? ` (${item.releaseDate.split('-')[0]})` : ''
+
+    return {
+      title: `${title}${year} — Watch on HPRIME`,
+      overview,
+      imageUrl,
+      url: `https://hprime.xyz/?id=${id}&type=${type}`,
+    }
+  } catch (e) {
+    console.warn(`[OG-Fetcher] Error fetching media metadata for ${type}:${id}:`, e)
+    return null
+  }
+}
+
+// Helper: Enrich HTML with Dynamic OpenGraph Meta Tags
+function enrichHtmlWithOg(html, og) {
+  if (!og) return html
+
+  const metaTags = `
+    <!-- Dynamic HPRIME OpenGraph Meta Tags -->
+    <title>${escapeHtml(og.title)}</title>
+    <meta name="description" content="${escapeHtml(og.overview)}" />
+    <meta property="og:type" content="video.movie" />
+    <meta property="og:site_name" content="HPRIME" />
+    <meta property="og:title" content="${escapeHtml(og.title)}" />
+    <meta property="og:description" content="${escapeHtml(og.overview)}" />
+    <meta property="og:image" content="${escapeHtml(og.imageUrl)}" />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="720" />
+    <meta property="og:url" content="${escapeHtml(og.url)}" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="${escapeHtml(og.title)}" />
+    <meta name="twitter:description" content="${escapeHtml(og.overview)}" />
+    <meta name="twitter:image" content="${escapeHtml(og.imageUrl)}" />
+  `
+
+  let cleanedHtml = html
+    .replace(/<title>.*?<\/title>/gi, '')
+    .replace(/<meta\s+property=["']og:title["'].*?>/gi, '')
+    .replace(/<meta\s+property=["']og:description["'].*?>/gi, '')
+    .replace(/<meta\s+property=["']og:image["'].*?>/gi, '')
+    .replace(/<meta\s+property=["']og:url["'].*?>/gi, '')
+    .replace(/<meta\s+name=["']twitter:card["'].*?>/gi, '')
+    .replace(/<meta\s+name=["']twitter:title["'].*?>/gi, '')
+    .replace(/<meta\s+name=["']twitter:description["'].*?>/gi, '')
+    .replace(/<meta\s+name=["']twitter:image["'].*?>/gi, '')
+
+  return cleanedHtml.replace('<head>', `<head>${metaTags}`)
+}
+
+function escapeHtml(str) {
+  if (!str) return ''
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;')
+}
+
+// Main Proxy function with OpenGraph interception
 async function proxyRequest(c, targetBaseUrl) {
   const url = new URL(c.req.url)
   const targetUrl = new URL(`${targetBaseUrl}${url.pathname}${url.search}`)
 
-  // Clone headers and set forwarded headers
   const headers = new Headers(c.req.raw.headers)
   headers.set('X-Forwarded-Host', url.host)
   headers.set('X-Forwarded-Proto', url.protocol.replace(':', ''))
   headers.set('X-Router-Engine', 'Hono-Cloudflare-Worker')
 
-  // Prepare proxy request options
   const requestInit = {
     method: c.req.method,
     headers,
     redirect: 'manual',
   }
 
-  // Attach body for non-GET/HEAD methods
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(c.req.method)) {
     requestInit.body = c.req.raw.body
   }
 
   try {
     const response = await fetch(targetUrl.toString(), requestInit)
+    const contentType = response.headers.get('content-type') || ''
+
+    // Only process GET HTML responses for media OpenGraph injection
+    if (c.req.method === 'GET' && contentType.includes('text/html')) {
+      let mediaTarget = null
+
+      const idParam = url.searchParams.get('id')
+      const typeParam = url.searchParams.get('type')
+      const tokenParam = url.searchParams.get('s')
+
+      if (idParam && typeParam && (typeParam === 'movie' || typeParam === 'tv')) {
+        mediaTarget = { id: idParam, type: typeParam }
+      } else if (tokenParam) {
+        mediaTarget = decodeShareToken(tokenParam)
+      }
+
+      if (mediaTarget) {
+        const ogData = await fetchMediaMetadata(mediaTarget.id, mediaTarget.type)
+        if (ogData) {
+          const rawHtml = await response.text()
+          const enrichedHtml = enrichHtmlWithOg(rawHtml, ogData)
+
+          const newHeaders = new Headers(response.headers)
+          newHeaders.delete('content-length')
+
+          return new Response(enrichedHtml, {
+            status: response.status,
+            statusText: response.statusText,
+            headers: newHeaders,
+          })
+        }
+      }
+    }
+
     return new Response(response.body, {
       status: response.status,
       statusText: response.statusText,
@@ -52,7 +186,7 @@ async function proxyRequest(c, targetBaseUrl) {
   }
 }
 
-// ── 1. ROUTER HEALTH & METRICS ENDPOINTS ──────────────────────────────────────
+// ── 1. ROUTER HEALTH ENDPOINT ─────────────────────────────────────────────────
 app.get('/_router/health', (c) => {
   return c.json({
     status: 'ok',
@@ -68,24 +202,16 @@ app.get('/_router/health', (c) => {
 app.all('/api/*', (c) => proxyRequest(c, TARGETS.API))
 app.all('/api', (c) => proxyRequest(c, TARGETS.API))
 
-// ── 3. WEB APP ROUTES (/app, /browse, /watch, /movies, /tv, /search, /auth, /settings) ──
-const appPrefixes = ['/app', '/browse', '/watch', '/movies', '/tv', '/search', '/auth', '/settings']
-
-appPrefixes.forEach((prefix) => {
-  app.all(`${prefix}/*`, (c) => proxyRequest(c, TARGETS.APP))
-  app.all(prefix, (c) => proxyRequest(c, TARGETS.APP))
-})
-
-// ── 4. ADMIN CONSOLE ROUTES (/admin, /admin/*) ────────────────────────────────
+// ── 3. ADMIN CONSOLE ROUTES (/admin, /admin/*) ────────────────────────────────
 app.all('/admin/*', (c) => proxyRequest(c, TARGETS.ADMIN))
 app.all('/admin', (c) => proxyRequest(c, TARGETS.ADMIN))
 
-// ── 5. STATIC ASSET ROUTES & BUNDLES ──────────────────────────────────────────
-app.all('/_next/*', (c) => proxyRequest(c, TARGETS.APP))
-app.all('/assets/*', (c) => proxyRequest(c, TARGETS.APP))
+// ── 4. OPTIONAL LANDING PAGE ROUTE (/landing, /marketing) ────────────────────
+app.all('/landing/*', (c) => proxyRequest(c, TARGETS.LANDING))
+app.all('/landing', (c) => proxyRequest(c, TARGETS.LANDING))
 
-// ── 6. LANDING & MARKETING ROUTES (Default Fallback) ──────────────────────────
-// Handles root path "/" and all unspecified marketing pages
-app.all('*', (c) => proxyRequest(c, TARGETS.LANDING))
+// ── 5. MAIN REACT APP (Default Root Endpoint & All App Routes) ────────────────
+// Directly serves the React App at root "https://hprime.xyz/" — ZERO /app prefix!
+app.all('*', (c) => proxyRequest(c, TARGETS.APP))
 
 export default app
