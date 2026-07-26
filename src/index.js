@@ -4,9 +4,28 @@ import { prettyJSON } from 'hono/pretty-json'
 
 const app = new Hono()
 
-// Middleware
+// Middleware: Logging & Formatter
 app.use('*', logger())
 app.use('*', prettyJSON())
+
+// Security & Canonical Domain Enforcer Middleware
+app.use('*', async (c, next) => {
+  const url = new URL(c.req.url)
+  const host = url.hostname.toLowerCase()
+
+  // Canonical Domain Redirect for internal Cloudflare staging domains (*.pages.dev & *.workers.dev)
+  if (
+    (host.endsWith('.workers.dev') || host.endsWith('.pages.dev')) &&
+    !url.pathname.startsWith('/_router/health')
+  ) {
+    if (host.includes('admin')) {
+      return c.redirect(`https://admin.hprime.xyz${url.pathname}${url.search}`, 301)
+    }
+    return c.redirect(`https://hprime.xyz${url.pathname}${url.search}`, 301)
+  }
+
+  await next()
+})
 
 // Target Origins
 const TARGETS = {
