@@ -10,6 +10,23 @@ app.use('*', prettyJSON())
 
 // Security & Canonical Domain Enforcer Middleware + Subdomain Dispatcher
 app.use('*', async (c, next) => {
+  const userAgent = (c.req.header('user-agent') || '').toLowerCase()
+
+  // Allowed Search Engine Crawlers & Social Bots for OpenGraph & SEO
+  const allowedBots = ['googlebot', 'bingbot', 'yandex', 'duckduckbot', 'twitterbot', 'facebookexternalhit', 'discordbot', 'whatsapp', 'slackbot', 'applebot']
+  const isAllowedBot = allowedBots.some(bot => userAgent.includes(bot))
+
+  // Block Known Scraping CLI Engines & Automated Scripts
+  const blockedScrapingAgents = [
+    'python-requests', 'python-urllib', 'curl/', 'wget/', 'httpx/',
+    'axios/', 'go-http-client', 'postmanruntime/', 'puppeteer',
+    'playwright', 'headlesschrome', 'phantomjs', 'scrapy'
+  ]
+
+  if (!isAllowedBot && blockedScrapingAgents.some(agent => userAgent.includes(agent))) {
+    return c.json({ error: 'Access denied. Automated scraping is restricted.' }, 403)
+  }
+
   const url = new URL(c.req.url)
   const host = url.hostname.toLowerCase()
 
