@@ -8,10 +8,24 @@ const app = new Hono()
 app.use('*', logger())
 app.use('*', prettyJSON())
 
-// Security & Canonical Domain Enforcer Middleware
+// Security & Canonical Domain Enforcer Middleware + Subdomain Dispatcher
 app.use('*', async (c, next) => {
   const url = new URL(c.req.url)
   const host = url.hostname.toLowerCase()
+
+  // --- SUBDOMAIN DISPATCHER ---
+  if (host.startsWith('stream.')) {
+    return proxyRequest(c, TARGETS.STREAM)
+  }
+  if (host.startsWith('content.')) {
+    return proxyRequest(c, TARGETS.CONTENT)
+  }
+  if (host.startsWith('search.')) {
+    return proxyRequest(c, TARGETS.SEARCH)
+  }
+  if (host.startsWith('ai.')) {
+    return proxyRequest(c, TARGETS.BEHAVIORAL)
+  }
 
   // Canonical Domain Redirect for internal Cloudflare staging domains (*.pages.dev & *.workers.dev)
   if (
@@ -33,7 +47,10 @@ const TARGETS = {
   LANDING: 'https://hprime-landing.pages.dev',
   ADMIN: 'https://hprime-admin.pages.dev',
   API: 'https://api.hprime.xyz',
-  CONTENT_PROXY: 'https://content-proxy.v1b3-content.workers.dev',
+  STREAM: 'https://stream-proxy.hraj1137.workers.dev',
+  CONTENT: 'https://content-proxy.v1b3-content.workers.dev',
+  SEARCH: 'https://smart-search.hraj1137.workers.dev',
+  BEHAVIORAL: 'https://behavioral-engine.hraj1137.workers.dev',
 }
 
 // Helper: Decode Share Token (?s=...)
