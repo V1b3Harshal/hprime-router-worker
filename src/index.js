@@ -161,6 +161,14 @@ async function proxyRequest(c, targetBaseUrl) {
   try {
     const response = await fetch(targetUrl.toString(), requestInit)
     const contentType = response.headers.get('content-type') || ''
+    const newHeaders = new Headers(response.headers)
+    newHeaders.delete('x-powered-by')
+
+    // Rewrite any internal pages.dev Location header targets back to canonical hprime.xyz
+    const locationHeader = newHeaders.get('location')
+    if (locationHeader && locationHeader.includes('.pages.dev')) {
+      newHeaders.set('location', locationHeader.replace(/https:\/\/[a-z0-9-]+\.pages\.dev/gi, 'https://hprime.xyz'))
+    }
 
     // Only process GET HTML responses for media OpenGraph injection
     if (c.req.method === 'GET' && contentType.includes('text/html')) {
@@ -182,7 +190,6 @@ async function proxyRequest(c, targetBaseUrl) {
           const rawHtml = await response.text()
           const enrichedHtml = enrichHtmlWithOg(rawHtml, ogData)
 
-          const newHeaders = new Headers(response.headers)
           newHeaders.delete('content-length')
 
           return new Response(enrichedHtml, {
@@ -197,7 +204,7 @@ async function proxyRequest(c, targetBaseUrl) {
     return new Response(response.body, {
       status: response.status,
       statusText: response.statusText,
-      headers: response.headers,
+      headers: newHeaders,
     })
   } catch (err) {
     console.error(`Proxy Error [${targetUrl.toString()}]:`, err)
