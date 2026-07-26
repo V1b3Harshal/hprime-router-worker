@@ -13,6 +13,7 @@ const TARGETS = {
   APP: 'https://hprime-app.pages.dev',
   LANDING: 'https://hprime-landing.pages.dev',
   ADMIN: 'https://hprime-admin.pages.dev',
+  API: 'https://api.hprime.xyz',
 }
 
 // Proxy helper function
@@ -63,7 +64,11 @@ app.get('/_router/health', (c) => {
   })
 })
 
-// ── 2. WEB APP ROUTES (/app, /browse, /watch, /movies, /tv, /search, /auth, /settings) ──
+// ── 2. BACKEND API ROUTES (/api/*) ────────────────────────────────────────────
+app.all('/api/*', (c) => proxyRequest(c, TARGETS.API))
+app.all('/api', (c) => proxyRequest(c, TARGETS.API))
+
+// ── 3. WEB APP ROUTES (/app, /browse, /watch, /movies, /tv, /search, /auth, /settings) ──
 const appPrefixes = ['/app', '/browse', '/watch', '/movies', '/tv', '/search', '/auth', '/settings']
 
 appPrefixes.forEach((prefix) => {
@@ -71,15 +76,15 @@ appPrefixes.forEach((prefix) => {
   app.all(prefix, (c) => proxyRequest(c, TARGETS.APP))
 })
 
-// ── 3. ADMIN CONSOLE ROUTES (/admin, /admin/*) ────────────────────────────────
+// ── 4. ADMIN CONSOLE ROUTES (/admin, /admin/*) ────────────────────────────────
 app.all('/admin/*', (c) => proxyRequest(c, TARGETS.ADMIN))
 app.all('/admin', (c) => proxyRequest(c, TARGETS.ADMIN))
 
-// ── 4. STATIC ASSET ROUTES & BUNDLES ──────────────────────────────────────────
+// ── 5. STATIC ASSET ROUTES & BUNDLES ──────────────────────────────────────────
 app.all('/_next/*', (c) => proxyRequest(c, TARGETS.APP))
 app.all('/assets/*', (c) => proxyRequest(c, TARGETS.APP))
 
-// ── 5. LANDING & MARKETING ROUTES (Default Fallback) ──────────────────────────
+// ── 6. LANDING & MARKETING ROUTES (Default Fallback) ──────────────────────────
 // Handles root path "/" and all unspecified marketing pages
 app.all('*', (c) => proxyRequest(c, TARGETS.LANDING))
 
