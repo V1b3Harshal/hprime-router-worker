@@ -65,7 +65,7 @@ async function fetchMediaMetadata(id, type) {
       title: `${title}${year} — Watch on HPRIME`,
       overview,
       imageUrl,
-      url: `https://hprime.xyz/app?id=${id}&type=${type}`,
+      url: `https://hprime.xyz/?id=${id}&type=${type}`,
     }
   } catch (e) {
     console.warn(`[OG-Fetcher] Error fetching media metadata for ${type}:${id}:`, e)
@@ -206,8 +206,8 @@ app.all('/api', (c) => proxyRequest(c, TARGETS.API))
 app.all('/admin/*', (c) => proxyRequest(c, TARGETS.ADMIN))
 app.all('/admin', (c) => proxyRequest(c, TARGETS.ADMIN))
 
-// ── 4. REACT STREAMING APP ROUTES (/app, /browse, /watch, /movies, /tv, /search, /auth, /settings) ──
-const appPrefixes = ['/app', '/browse', '/watch', '/movies', '/tv', '/search', '/auth', '/settings']
+// ── 4. EXPLICIT REACT APP ROUTES (/browse, /watch, /movies, /tv, /search, /auth, /settings, /app) ──
+const appPrefixes = ['/browse', '/watch', '/movies', '/tv', '/search', '/auth', '/settings', '/app']
 
 appPrefixes.forEach((prefix) => {
   app.all(`${prefix}/*`, (c) => proxyRequest(c, TARGETS.APP))
@@ -218,7 +218,28 @@ appPrefixes.forEach((prefix) => {
 app.all('/_next/*', (c) => proxyRequest(c, TARGETS.APP))
 app.all('/assets/*', (c) => proxyRequest(c, TARGETS.APP))
 
-// ── 6. LANDING PAGE (Default Fallback at Root https://hprime.xyz/) ─────────────
-app.all('*', (c) => proxyRequest(c, TARGETS.LANDING))
+// ── 6. SMART ROOT DOMAIN ROUTER (https://hprime.xyz/) ──────────────────────────
+// Swaps seamlessly between Landing Page and React App on the exact same root URL!
+app.all('*', (c) => {
+  const cookieHeader = c.req.raw.headers.get('cookie') || ''
+  const url = new URL(c.req.url)
+
+  const hasAppParam = url.searchParams.has('app') || url.searchParams.has('id') || url.searchParams.has('s')
+  const hasLandingParam = url.searchParams.has('landing')
+  const isAppModeCookie = cookieHeader.includes('hprime_mode=app')
+
+  // Explicit override: ?landing=true forces landing page
+  if (hasLandingParam) {
+    return proxyRequest(c, TARGETS.LANDING)
+  }
+
+  // If ?app=true, ?id=..., ?s=..., or cookie hprime_mode=app -> serve React App
+  if (hasAppParam || isAppModeCookie) {
+    return proxyRequest(c, TARGETS.APP)
+  }
+
+  // Default for fresh visitors -> Landing Page
+  return proxyRequest(c, TARGETS.LANDING)
+})
 
 export default app
