@@ -2,5 +2,9 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "hprime-router",
   "main": "src/index.js",
-  "compatibility_date": "2026-07-01"
+  "compatibility_date": "2026-07-01",
+  "routes": [
+    { "pattern": "hprime.xyz", "custom_domain": true },
+    { "pattern": "www.hprime.xyz", "custom_domain": true }
+  ]
 }
