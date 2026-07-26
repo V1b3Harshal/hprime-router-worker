@@ -249,8 +249,8 @@ app.all('/api', (c) => proxyRequest(c, TARGETS.API))
 app.all('/admin/*', (c) => proxyRequest(c, TARGETS.ADMIN))
 app.all('/admin', (c) => proxyRequest(c, TARGETS.ADMIN))
 
-// ── 4. EXPLICIT REACT APP ROUTES (/browse, /watch, /movies, /tv, /search, /auth, /settings, /app) ──
-const appPrefixes = ['/browse', '/watch', '/movies', '/tv', '/search', '/auth', '/settings', '/app']
+// ── 4. EXPLICIT REACT APP ROUTES (/browse, /watch, /movies, /movie, /tv, /series, /search, /auth, /settings, /app) ──
+const appPrefixes = ['/browse', '/watch', '/movies', '/movie', '/tv', '/series', '/search', '/auth', '/settings', '/app']
 
 appPrefixes.forEach((prefix) => {
   app.all(`${prefix}/*`, (c) => proxyRequest(c, TARGETS.APP))
@@ -263,24 +263,41 @@ app.all('/assets/*', (c) => proxyRequest(c, TARGETS.APP))
 
 // ── 6. SMART ROOT DOMAIN ROUTER (https://hprime.xyz/) ──────────────────────────
 // Swaps seamlessly between Landing Page and React App on the exact same root URL!
-app.all('*', (c) => {
+app.all('*', async (c) => {
   const cookieHeader = c.req.raw.headers.get('cookie') || ''
   const url = new URL(c.req.url)
 
   const tokenParam = url.searchParams.get('s')
+  const idParam = url.searchParams.get('id')
+  const appParam = url.searchParams.has('app')
   const isValidShareToken = tokenParam ? Boolean(decodeShareToken(tokenParam)) : false
   const hasLandingParam = url.searchParams.has('landing')
   const isAppModeCookie = cookieHeader.includes('hprime_mode=app')
 
-  // Explicit override: ?landing=true forces landing page
+  // Explicit override: ?landing=true forces landing page and clears app mode cookie
   if (hasLandingParam) {
-    return proxyRequest(c, TARGETS.LANDING)
+    const response = await proxyRequest(c, TARGETS.LANDING)
+    const newHeaders = new Headers(response.headers)
+    newHeaders.set('Set-Cookie', 'hprime_mode=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax; Secure')
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: newHeaders,
+    })
   }
 
-  // Strictly require valid hprime_mode=app cookie OR verified encrypted share token (?s=...)
-  // Raw ?app=true or unencrypted ?id=... manual URL hacks are rejected and served Landing Page (Astro)
-  if (isAppModeCookie || isValidShareToken) {
-    return proxyRequest(c, TARGETS.APP)
+  // Strictly require valid hprime_mode=app cookie OR ?app=true OR ?id=... OR verified share token (?s=...)
+  if (isAppModeCookie || appParam || idParam || isValidShareToken) {
+    const response = await proxyRequest(c, TARGETS.APP)
+    const newHeaders = new Headers(response.headers)
+    if (!isAppModeCookie) {
+      newHeaders.set('Set-Cookie', 'hprime_mode=app; Path=/; Max-Age=31536000; SameSite=Lax; Secure')
+    }
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: newHeaders,
+    })
   }
 
   // Default for fresh visitors & manual address bar attempts -> Landing Page (Astro)
