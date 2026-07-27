@@ -10,6 +10,8 @@ app.use('*', prettyJSON())
 
 // Security & Canonical Domain Enforcer Middleware + Subdomain Dispatcher
 app.use('*', async (c, next) => {
+  const url = new URL(c.req.url)
+  const host = url.hostname.toLowerCase()
   const userAgent = (c.req.header('user-agent') || '').toLowerCase()
 
   // Allowed Search Engine Crawlers & Social Bots for OpenGraph & SEO
@@ -22,21 +24,18 @@ app.use('*', async (c, next) => {
   ]
   const isAllowedBot = allowedBots.some(bot => userAgent.includes(bot))
 
-  // Block Known Automated Scraping Engines on Mutation/Data Requests (except GET for web HTML/assets)
+  // Block Known Automated Scraping Engines on Mutation/Data Requests (except GET/HEAD for web HTML/assets)
   const blockedScrapingAgents = [
     'python-requests', 'python-urllib', 'curl/', 'wget/', 'httpx/',
     'axios/', 'go-http-client', 'postmanruntime/', 'puppeteer',
     'playwright', 'headlesschrome', 'phantomjs', 'scrapy'
   ]
 
-  const isGetWebAsset = c.req.method === 'GET' && !url.pathname.startsWith('/api') && !url.pathname.startsWith('/auth')
+  const isWebAssetOrGet = ['GET', 'HEAD'].includes(c.req.method) && !url.pathname.startsWith('/api') && !url.pathname.startsWith('/auth')
 
-  if (!isGetWebAsset && !isAllowedBot && blockedScrapingAgents.some(agent => userAgent.includes(agent))) {
+  if (!isWebAssetOrGet && !isAllowedBot && blockedScrapingAgents.some(agent => userAgent.includes(agent))) {
     return c.json({ error: 'Access denied. Automated scraping is restricted.' }, 403)
   }
-
-  const url = new URL(c.req.url)
-  const host = url.hostname.toLowerCase()
 
   // --- SUBDOMAIN DISPATCHER ---
   if (host.startsWith('stream.')) {
