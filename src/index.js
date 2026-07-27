@@ -13,17 +13,25 @@ app.use('*', async (c, next) => {
   const userAgent = (c.req.header('user-agent') || '').toLowerCase()
 
   // Allowed Search Engine Crawlers & Social Bots for OpenGraph & SEO
-  const allowedBots = ['googlebot', 'bingbot', 'yandex', 'duckduckbot', 'twitterbot', 'facebookexternalhit', 'discordbot', 'whatsapp', 'slackbot', 'applebot']
+  const allowedBots = [
+    'googlebot', 'bingbot', 'yandex', 'duckduckbot', 'twitterbot',
+    'facebookexternalhit', 'discordbot', 'whatsapp', 'slackbot', 'applebot',
+    'telegrambot', 'linkedinbot', 'opengraph', 'embedly', 'quora',
+    'pinterest', 'vkshare', 'skypeuripreview', 'outbrain', 'ia_archiver',
+    'bot', 'crawler', 'spider', 'preview'
+  ]
   const isAllowedBot = allowedBots.some(bot => userAgent.includes(bot))
 
-  // Block Known Scraping CLI Engines & Automated Scripts
+  // Block Known Automated Scraping Engines on Mutation/Data Requests (except GET for web HTML/assets)
   const blockedScrapingAgents = [
     'python-requests', 'python-urllib', 'curl/', 'wget/', 'httpx/',
     'axios/', 'go-http-client', 'postmanruntime/', 'puppeteer',
     'playwright', 'headlesschrome', 'phantomjs', 'scrapy'
   ]
 
-  if (!isAllowedBot && blockedScrapingAgents.some(agent => userAgent.includes(agent))) {
+  const isGetWebAsset = c.req.method === 'GET' && !url.pathname.startsWith('/api') && !url.pathname.startsWith('/auth')
+
+  if (!isGetWebAsset && !isAllowedBot && blockedScrapingAgents.some(agent => userAgent.includes(agent))) {
     return c.json({ error: 'Access denied. Automated scraping is restricted.' }, 403)
   }
 
@@ -97,7 +105,7 @@ function decodeShareToken(token) {
 // Helper: Fetch Media Metadata for OpenGraph
 async function fetchMediaMetadata(id, type) {
   try {
-    const res = await fetch(`${TARGETS.CONTENT_PROXY}/${type}/${id}`, {
+    const res = await fetch(`${TARGETS.CONTENT}/${type}/${id}`, {
       headers: { 'User-Agent': 'HPrime-Router-OG/1.0' },
       signal: AbortSignal.timeout(3500),
     })
