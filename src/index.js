@@ -66,7 +66,7 @@ const TARGETS = {
   API: 'https://api.hprime.xyz',
   STREAM: 'https://stream-proxy.hraj1137.workers.dev',
   CONTENT: 'https://content-proxy.v1b3-content.workers.dev',
-  SEARCH: 'https://smart-search.hraj1137.workers.dev',
+  SEARCH: 'https://smart-search.anne2356.workers.dev',
   BEHAVIORAL: 'https://behavioral-engine.hraj1137.workers.dev',
 }
 
