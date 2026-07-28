@@ -311,8 +311,11 @@ app.all('*', async (c) => {
     })
   }
 
-  // Strictly require valid hprime_mode=app cookie OR ?app=true OR ?id=... OR verified share token (?s=...)
-  if (isAppModeCookie || appParam || idParam || isValidShareToken) {
+  const userAgent = c.req.raw.headers.get('user-agent') || ''
+  const isCapacitorNative = userAgent.includes('Capacitor') || c.req.raw.headers.has('x-capacitor-server-url')
+
+  // Strictly require valid hprime_mode=app cookie OR ?app=true OR ?id=... OR verified share token (?s=...) OR native Capacitor app
+  if (isAppModeCookie || appParam || idParam || isValidShareToken || isCapacitorNative) {
     const response = await proxyRequest(c, TARGETS.APP)
     const newHeaders = new Headers(response.headers)
     if (!isAppModeCookie) {
