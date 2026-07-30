@@ -189,6 +189,7 @@ async function proxyRequest(c, targetBaseUrl) {
   headers.set('X-Forwarded-Host', url.host)
   headers.set('X-Forwarded-Proto', url.protocol.replace(':', ''))
   headers.set('X-Router-Engine', 'Hono-Cloudflare-Worker')
+  headers.set('X-HPrime-Internal-Signature', 'HPRIME_INTERNAL_EDGE_AUTH_2026_v9x7')
 
   const requestInit = {
     method: c.req.method,
