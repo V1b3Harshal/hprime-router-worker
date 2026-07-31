@@ -32,7 +32,7 @@ app.use('*', async (c, next) => {
   ]
 
   const method = (c.req.method || '').toUpperCase()
-  const isWebAssetOrGet = ['GET', 'HEAD'].includes(method) && !url.pathname.startsWith('/api') && !url.pathname.startsWith('/auth')
+  const isWebAssetOrGet = ['GET', 'HEAD', 'OPTIONS'].includes(method) && !url.pathname.startsWith('/api') && !url.pathname.startsWith('/auth')
 
   if (!isWebAssetOrGet && !isAllowedBot && blockedScrapingAgents.some(agent => userAgent.includes(agent))) {
     return c.json({ error: 'Access denied. Automated scraping is restricted.' }, 403)
