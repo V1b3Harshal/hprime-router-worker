@@ -39,6 +39,9 @@ app.use('*', async (c, next) => {
   }
 
   // --- SUBDOMAIN DISPATCHER ---
+  if (host.startsWith('dev.')) {
+    return proxyRequest(c, TARGETS.APP)
+  }
   if (host.startsWith('stream.')) {
     return proxyRequest(c, TARGETS.STREAM)
   }
@@ -286,49 +289,17 @@ appPrefixes.forEach((prefix) => {
 // ── 5. STATIC ASSETS FOR VITE APP (/assets/*, *.png, *.svg, *.ico, *.json) ────────────────────────
 app.all('/assets/*', (c) => proxyRequest(c, TARGETS.APP))
 
-// ── 6. SMART ROOT DOMAIN ROUTER (https://hprime.xyz/) ──────────────────────────
-// Swaps seamlessly between Landing Page and React App on the exact same root URL!
+// ── 6. SMART ROOT DOMAIN ROUTER (https://hprime.xyz/ vs https://dev.hprime.xyz/) ──
 app.all('*', async (c) => {
-  const cookieHeader = c.req.raw.headers.get('cookie') || ''
   const url = new URL(c.req.url)
+  const host = url.hostname.toLowerCase()
 
-  const tokenParam = url.searchParams.get('s')
-  const idParam = url.searchParams.get('id')
-  const appParam = url.searchParams.has('app')
-  const isValidShareToken = tokenParam ? Boolean(decodeShareToken(tokenParam)) : false
-  const hasLandingParam = url.searchParams.has('landing')
-  const isAppModeCookie = cookieHeader.includes('hprime_mode=app')
-
-  // Explicit override: ?landing=true forces landing page and clears app mode cookie
-  if (hasLandingParam) {
-    const response = await proxyRequest(c, TARGETS.LANDING)
-    const newHeaders = new Headers(response.headers)
-    newHeaders.set('Set-Cookie', 'hprime_mode=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax; Secure')
-    return new Response(response.body, {
-      status: response.status,
-      statusText: response.statusText,
-      headers: newHeaders,
-    })
+  // If host is dev subdomain -> proxy to React Web App (which enforces DevLockGuard)
+  if (host.startsWith('dev.')) {
+    return proxyRequest(c, TARGETS.APP)
   }
 
-  const userAgent = c.req.raw.headers.get('user-agent') || ''
-  const isCapacitorNative = userAgent.includes('Capacitor') || c.req.raw.headers.has('x-capacitor-server-url')
-
-  // Strictly require valid hprime_mode=app cookie OR ?app=true OR ?id=... OR verified share token (?s=...) OR native Capacitor app
-  if (isAppModeCookie || appParam || idParam || isValidShareToken || isCapacitorNative) {
-    const response = await proxyRequest(c, TARGETS.APP)
-    const newHeaders = new Headers(response.headers)
-    if (!isAppModeCookie) {
-      newHeaders.set('Set-Cookie', 'hprime_mode=app; Path=/; Max-Age=31536000; SameSite=Lax; Secure')
-    }
-    return new Response(response.body, {
-      status: response.status,
-      statusText: response.statusText,
-      headers: newHeaders,
-    })
-  }
-
-  // Default for fresh visitors & manual address bar attempts -> Landing Page (Astro)
+  // Public domain hprime.xyz & www.hprime.xyz -> ALWAYS serve Marketing Landing Page
   return proxyRequest(c, TARGETS.LANDING)
 })
 
