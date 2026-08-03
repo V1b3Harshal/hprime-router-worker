@@ -10,8 +10,6 @@
     { "pattern": "stream.hprime.xyz", "custom_domain": true },
     { "pattern": "content.hprime.xyz", "custom_domain": true },
     { "pattern": "search.hprime.xyz", "custom_domain": true },
-    { "pattern": "ai.hprime.xyz", "custom_domain": true },
-    { "pattern": "hprime-landing.pages.dev/*" },
-    { "pattern": "hprime.pages.dev/*" }
+    { "pattern": "ai.hprime.xyz", "custom_domain": true }
   ]
 }
