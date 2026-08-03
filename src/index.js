@@ -63,6 +63,9 @@ app.use('*', async (c, next) => {
     if (host.includes('admin')) {
       return c.redirect(`https://admin.hprime.xyz${url.pathname}${url.search}`, 301)
     }
+    if (host === 'hprime.pages.dev') {
+      return c.redirect(`https://dev.hprime.xyz${url.pathname}${url.search}`, 301)
+    }
     return c.redirect(`https://hprime.xyz${url.pathname}${url.search}`, 301)
   }
 
@@ -278,28 +281,17 @@ app.all('/api', (c) => proxyRequest(c, TARGETS.API))
 app.all('/admin/*', (c) => proxyRequest(c, TARGETS.ADMIN))
 app.all('/admin', (c) => proxyRequest(c, TARGETS.ADMIN))
 
-// ── 4. EXPLICIT REACT APP ROUTES (/browse, /watch, /movies, /movie, /tv, /tv-series, /series, /search, /auth, /settings, /profile, /list, /history, /person) ──
-const appPrefixes = ['/browse', '/watch', '/movies', '/movie', '/tv', '/tv-series', '/series', '/search', '/auth', '/settings', '/profile', '/list', '/history', '/person', '/notifications', '/privacy', '/terms', '/app']
-
-appPrefixes.forEach((prefix) => {
-  app.all(`${prefix}/*`, (c) => proxyRequest(c, TARGETS.APP))
-  app.all(prefix, (c) => proxyRequest(c, TARGETS.APP))
-})
-
-// ── 5. STATIC ASSETS FOR VITE APP (/assets/*, *.png, *.svg, *.ico, *.json) ────────────────────────
-app.all('/assets/*', (c) => proxyRequest(c, TARGETS.APP))
-
-// ── 6. SMART ROOT DOMAIN ROUTER (https://hprime.xyz/ vs https://dev.hprime.xyz/) ──
+// ── 4. SMART DOMAIN ROUTER (dev.hprime.xyz vs hprime.xyz) ─────────────────────
 app.all('*', async (c) => {
   const url = new URL(c.req.url)
   const host = url.hostname.toLowerCase()
 
-  // If host is dev subdomain -> proxy to React Web App (which enforces DevLockGuard)
+  // Dev Subdomain (dev.hprime.xyz) -> Proxy to React Web App (enforces DevLockGuard)
   if (host.startsWith('dev.')) {
     return proxyRequest(c, TARGETS.APP)
   }
 
-  // Public domain hprime.xyz & www.hprime.xyz -> ALWAYS serve Marketing Landing Page
+  // Public Domain (hprime.xyz & www.hprime.xyz) -> Proxy to Astro Marketing Landing Page
   return proxyRequest(c, TARGETS.LANDING)
 })
 
