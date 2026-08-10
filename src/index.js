@@ -188,10 +188,20 @@ async function proxyRequest(c, targetBaseUrl) {
   const targetUrl = new URL(`${targetBaseUrl}${url.pathname}${url.search}`)
 
   const headers = new Headers(c.req.raw.headers)
+
+  // Security: Explicitly strip any client-supplied secret/token headers before forwarding
+  headers.delete('x-cf-origin-token')
+  headers.delete('x-internal-key')
+  headers.delete('x-hprime-internal-signature')
+
   headers.set('X-Forwarded-Host', url.host)
   headers.set('X-Forwarded-Proto', url.protocol.replace(':', ''))
   headers.set('X-Router-Engine', 'Hono-Cloudflare-Worker')
-  headers.set('X-HPrime-Internal-Signature', 'HPRIME_INTERNAL_EDGE_AUTH_2026_v9x7')
+
+  // Attach Worker Origin Secret if configured in Cloudflare Worker env
+  if (c.env && c.env.ROUTER_ORIGIN_SECRET) {
+    headers.set('x-cf-origin-token', c.env.ROUTER_ORIGIN_SECRET)
+  }
 
   const requestInit = {
     method: c.req.method,
