@@ -39,11 +39,8 @@ app.use('*', async (c, next) => {
   }
 
   // --- SUBDOMAIN DISPATCHER ---
-  if (host.startsWith('dev.')) {
-    return proxyRequest(c, TARGETS.APP)
-  }
-  if (host.startsWith('stream.')) {
-    return proxyRequest(c, TARGETS.STREAM)
+  if (host.startsWith('admin.')) {
+    return proxyRequest(c, TARGETS.ADMIN)
   }
   if (host.startsWith('content.')) {
     return proxyRequest(c, TARGETS.CONTENT)
@@ -54,6 +51,9 @@ app.use('*', async (c, next) => {
   if (host.startsWith('ai.')) {
     return proxyRequest(c, TARGETS.BEHAVIORAL)
   }
+  if (host.startsWith('engine.') || host.startsWith('steer.')) {
+    return proxyRequest(c, TARGETS.ENGINE)
+  }
 
   // Canonical Domain Redirect for internal Cloudflare staging domains (*.pages.dev & *.workers.dev)
   if (
@@ -63,9 +63,6 @@ app.use('*', async (c, next) => {
     if (host.includes('admin')) {
       return c.redirect(`https://admin.hprime.xyz${url.pathname}${url.search}`, 301)
     }
-    if (host === 'hprime.pages.dev') {
-      return c.redirect(`https://dev.hprime.xyz${url.pathname}${url.search}`, 301)
-    }
     return c.redirect(`https://hprime.xyz${url.pathname}${url.search}`, 301)
   }
 
@@ -74,14 +71,13 @@ app.use('*', async (c, next) => {
 
 // Target Origins
 const TARGETS = {
-  APP: 'https://hprime.pages.dev',
   LANDING: 'https://hprime-landing.pages.dev',
   ADMIN: 'https://hprime-admin.pages.dev',
   API: 'https://api.hprime.xyz',
-  STREAM: 'https://stream-proxy.hraj1137.workers.dev',
   CONTENT: 'https://content-proxy.v1b3-content.workers.dev',
   SEARCH: 'https://smart-search.anne2356.workers.dev',
   BEHAVIORAL: 'https://behavioral-engine.hraj1137.workers.dev',
+  ENGINE: 'https://hprime-edge-control-plane.anne2356.workers.dev',
 }
 
 // Helper: Decode Share Token (?s=...)
@@ -281,16 +277,8 @@ app.all('/api', (c) => proxyRequest(c, TARGETS.API))
 app.all('/admin/*', (c) => proxyRequest(c, TARGETS.ADMIN))
 app.all('/admin', (c) => proxyRequest(c, TARGETS.ADMIN))
 
-// ── 4. SMART DOMAIN ROUTER (dev.hprime.xyz vs hprime.xyz) ─────────────────────
+// ── 4. DEFAULT PUBLIC ROUTER (hprime.xyz & www.hprime.xyz) ───────────────────
 app.all('*', async (c) => {
-  const url = new URL(c.req.url)
-  const host = url.hostname.toLowerCase()
-
-  // Dev Subdomain (dev.hprime.xyz) -> Proxy to React Web App (enforces DevLockGuard)
-  if (host.startsWith('dev.')) {
-    return proxyRequest(c, TARGETS.APP)
-  }
-
   // Public Domain (hprime.xyz & www.hprime.xyz) -> Proxy to Astro Marketing Landing Page
   return proxyRequest(c, TARGETS.LANDING)
 })
