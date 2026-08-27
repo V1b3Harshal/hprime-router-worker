@@ -42,6 +42,12 @@ app.use('*', async (c, next) => {
   if (host.startsWith('admin.')) {
     return proxyRequest(c, TARGETS.ADMIN)
   }
+  if (host.startsWith('stream.')) {
+    return proxyRequest(c, TARGETS.STREAM)
+  }
+  if (url.pathname.startsWith('/api/stream')) {
+    return proxyRequest(c, TARGETS.STREAM)
+  }
   if (host.startsWith('content.')) {
     return proxyRequest(c, TARGETS.CONTENT)
   }
@@ -74,11 +80,38 @@ const TARGETS = {
   LANDING: 'https://hprime-landing.pages.dev',
   ADMIN: 'https://hprime-admin.pages.dev',
   API: 'https://api.hprime.xyz',
+  STREAM: 'https://hprime-stream-worker.hraj1137.workers.dev',
   CONTENT: 'https://content-proxy.v1b3-content.workers.dev',
   SEARCH: 'https://smart-search.anne2356.workers.dev',
   BEHAVIORAL: 'https://behavioral-engine.hraj1137.workers.dev',
   ENGINE: 'https://hprime-edge-control-plane.anne2356.workers.dev',
 }
+
+// ── SUBDOMAIN ROUTING GATE ──────────────────────────────────────────────────
+app.use('*', async (c, next) => {
+  const url = new URL(c.req.url)
+  const host = (c.req.header('host') || url.hostname).toLowerCase()
+
+  if (host.startsWith('stream.')) {
+    return proxyRequest(c, TARGETS.STREAM)
+  }
+  if (host.startsWith('content.')) {
+    return proxyRequest(c, TARGETS.CONTENT)
+  }
+  if (host.startsWith('search.')) {
+    return proxyRequest(c, TARGETS.SEARCH)
+  }
+  if (host.startsWith('engine.') || host.startsWith('steer.')) {
+    return proxyRequest(c, TARGETS.ENGINE)
+  }
+  if (host.startsWith('ai.')) {
+    return proxyRequest(c, TARGETS.BEHAVIORAL)
+  }
+  if (host.startsWith('api.')) {
+    return proxyRequest(c, TARGETS.API)
+  }
+  await next()
+})
 
 // Helper: Decode Share Token (?s=...)
 function decodeShareToken(token) {
@@ -183,9 +216,9 @@ function escapeHtml(str) {
 }
 
 // Main Proxy function with OpenGraph interception
-async function proxyRequest(c, targetBaseUrl) {
+async function proxyRequest(c, targetBaseUrl, overrideTargetUrl) {
   const url = new URL(c.req.url)
-  const targetUrl = new URL(`${targetBaseUrl}${url.pathname}${url.search}`)
+  const targetUrl = overrideTargetUrl ? new URL(overrideTargetUrl) : new URL(`${targetBaseUrl}${url.pathname}${url.search}`)
 
   const headers = new Headers(c.req.raw.headers)
 
@@ -198,9 +231,18 @@ async function proxyRequest(c, targetBaseUrl) {
   headers.set('X-Forwarded-Proto', url.protocol.replace(':', ''))
   headers.set('X-Router-Engine', 'Hono-Cloudflare-Worker')
 
-  // Attach Worker Origin Secret if configured in Cloudflare Worker env
-  if (c.env && c.env.ROUTER_ORIGIN_SECRET) {
-    headers.set('x-cf-origin-token', c.env.ROUTER_ORIGIN_SECRET)
+  // Attach Worker Origin Secret to authenticate router to sub-workers
+  const originSecret = (c.env && c.env.ROUTER_ORIGIN_SECRET) || 'hp_origin_sec_2026_x9'
+  headers.set('x-cf-origin-token', originSecret)
+  // Authenticate router to backend workers (content-proxy, stream-worker, etc.)
+  // This allows backend workers to verify requests come from the router, not direct client access
+  if (c.env && c.env.CONTENT_INTERNAL_SIG) {
+    headers.set('x-hprime-internal-signature', c.env.CONTENT_INTERNAL_SIG)
+  }
+
+  // Admin bypass token — allows router to bypass rate limits on backend workers
+  if (c.env && c.env.ADMIN_BYPASS_TOKEN) {
+    headers.set('X-Admin-Key', c.env.ADMIN_BYPASS_TOKEN)
   }
 
   const requestInit = {
@@ -277,6 +319,38 @@ app.get('/_router/health', (c) => {
     timestamp: new Date().toISOString(),
     targets: TARGETS,
   })
+})
+
+// ── 1.5 CAPACITOR HTTP INTERCEPTOR ───────────────────────────────────────────
+// Capacitor apps route requests through /_capacitor_http_interceptor_?u=<url>
+// This route decodes the target URL and proxies to the correct backend
+app.all('/_capacitor_http_interceptor_', (c) => {
+  const targetUrl = c.req.query('u')
+  if (!targetUrl) {
+    return c.json({ error: 'Missing target URL parameter' }, 400)
+  }
+
+  const url = new URL(targetUrl)
+
+  // Route to correct backend based on target hostname
+  if (url.hostname.startsWith('content.')) {
+    return proxyRequest(c, TARGETS.CONTENT, targetUrl)
+  }
+  if (url.hostname.startsWith('search.')) {
+    return proxyRequest(c, TARGETS.SEARCH, targetUrl)
+  }
+  if (url.hostname.startsWith('ai.')) {
+    return proxyRequest(c, TARGETS.BEHAVIORAL, targetUrl)
+  }
+  if (url.hostname.startsWith('stream.') || url.hostname.includes('heistotron')) {
+    return proxyRequest(c, TARGETS.STREAM, targetUrl)
+  }
+  if (url.hostname.startsWith('engine.') || url.hostname.startsWith('steer.')) {
+    return proxyRequest(c, TARGETS.ENGINE, targetUrl)
+  }
+
+  // Default: proxy to API
+  return proxyRequest(c, TARGETS.API, targetUrl)
 })
 
 // ── 2. BACKEND API ROUTES (/api/*) ────────────────────────────────────────────
