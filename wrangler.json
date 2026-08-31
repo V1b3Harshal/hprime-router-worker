@@ -11,6 +11,8 @@
     { "pattern": "ai.hprime.xyz", "custom_domain": true },
     { "pattern": "engine.hprime.xyz", "custom_domain": true },
     { "pattern": "steer.hprime.xyz", "custom_domain": true },
-    { "pattern": "stream.hprime.xyz", "custom_domain": true }
+    { "pattern": "stream.hprime.xyz", "custom_domain": true },
+    { "pattern": "cdn.hprime.xyz", "custom_domain": true },
+    { "pattern": "direct.hprime.xyz", "custom_domain": true }
   ]
 }

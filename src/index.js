@@ -45,6 +45,12 @@ app.use('*', async (c, next) => {
   if (host.startsWith('stream.')) {
     return proxyRequest(c, TARGETS.STREAM)
   }
+  if (url.pathname.startsWith('/api/stream/play') || url.pathname.startsWith('/api/stream/direct') || url.pathname.startsWith('/api/direct')) {
+    return proxyRequest(c, TARGETS.DIRECT_CDN)
+  }
+  if (host.startsWith('cdn.') || host.startsWith('direct.')) {
+    return proxyRequest(c, TARGETS.DIRECT_CDN)
+  }
   if (url.pathname.startsWith('/api/stream')) {
     return proxyRequest(c, TARGETS.STREAM)
   }
@@ -84,7 +90,8 @@ const TARGETS = {
   CONTENT: 'https://content-proxy.v1b3-content.workers.dev',
   SEARCH: 'https://smart-search.anne2356.workers.dev',
   BEHAVIORAL: 'https://behavioral-engine.hraj1137.workers.dev',
-  ENGINE: 'https://hprime-edge-control-plane.anne2356.workers.dev',
+  ENGINE: 'https://hprime-edge-control-plane.hraj1137.workers.dev',
+  DIRECT_CDN: 'https://couch-potato-pipeline.hraj1137.workers.dev',
 }
 
 // ── SUBDOMAIN ROUTING GATE ──────────────────────────────────────────────────
@@ -94,6 +101,9 @@ app.use('*', async (c, next) => {
 
   if (host.startsWith('stream.')) {
     return proxyRequest(c, TARGETS.STREAM)
+  }
+  if (host.startsWith('cdn.') || host.startsWith('direct.')) {
+    return proxyRequest(c, TARGETS.DIRECT_CDN)
   }
   if (host.startsWith('content.')) {
     return proxyRequest(c, TARGETS.CONTENT)
